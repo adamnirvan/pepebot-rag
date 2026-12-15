@@ -2,16 +2,40 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Head, Link } from '@inertiajs/react';
 import axios from 'axios';
 
+const INITIAL_MESSAGE = {
+    sender: 'bot',
+    text: 'Halo Warga! Saya PepeBot, asisten virtual Desa Pepe. Ada yang bisa saya bantu terkait layanan atau dokumen desa?'
+};
+
+const SUGGESTION_PROMPTS = [
+    'Apa saja layanan yang bisa saya tanyakan di sini?',
+    'Syarat mengurus KTP hilang',
+    'Cara mengurus KK baru',
+    'Syarat surat keterangan tidak mampu (SKTM)',
+    'Syarat membuat akte kelahiran',
+    'Cara mengurus pindah keluar',
+    'Syarat surat domisili usaha',
+];
+
+const STORAGE_KEY = 'pepebot_chat_messages';
+
+const loadSavedMessages = () => {
+    try {
+        const raw = sessionStorage.getItem(STORAGE_KEY);
+        if (!raw) return [INITIAL_MESSAGE];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) && parsed.length > 0 ? parsed : [INITIAL_MESSAGE];
+    } catch {
+        return [INITIAL_MESSAGE];
+    }
+};
+
 export default function ChatIndex() {
-    const [messages, setMessages] = useState([
-        {
-            sender: 'bot',
-            text: 'Halo Warga! Saya PepeBot, asisten virtual Desa Pepe. Ada yang bisa saya bantu terkait layanan atau dokumen desa?'
-        }
-    ]);
+    const [messages, setMessages] = useState(loadSavedMessages);
 
     const [input, setInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
+    const [copiedIndex, setCopiedIndex] = useState(null);
     const messagesEndRef = useRef(null);
 
     const scrollToBottom = () => {
@@ -20,6 +44,11 @@ export default function ChatIndex() {
 
     useEffect(() => {
         scrollToBottom();
+        try {
+            sessionStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
+        } catch {
+            // Abaikan jika sessionStorage tidak tersedia atau penuh
+        }
     }, [messages]);
 
     /**
@@ -40,12 +69,9 @@ export default function ChatIndex() {
         }));
     };
 
-    const sendMessage = async (e) => {
-        e.preventDefault();
-
-        if (!input.trim() || isLoading) return;
-
-        const userText = input;
+    const submitMessage = async (rawText) => {
+        const userText = rawText.trim();
+        if (!userText || isLoading) return;
 
         const updatedMessages = [
             ...messages,
@@ -82,6 +108,40 @@ export default function ChatIndex() {
         } finally {
             setIsLoading(false);
         }
+    };
+
+    const sendMessage = async (e) => {
+        e.preventDefault();
+        await submitMessage(input);
+    };
+
+    const resetChat = () => {
+        if (isLoading) return;
+        try {
+            sessionStorage.removeItem(STORAGE_KEY);
+        } catch {
+            // Abaikan jika sessionStorage tidak tersedia
+        }
+        setMessages([INITIAL_MESSAGE]);
+        setInput('');
+        setCopiedIndex(null);
+    };
+
+    const handleCopy = async (text, index) => {
+        try {
+            await navigator.clipboard.writeText(text);
+        } catch {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+        }
+        setCopiedIndex(index);
+        setTimeout(() => {
+            setCopiedIndex((prev) => (prev === index ? null : prev));
+        }, 2000);
     };
 
     return (
@@ -166,11 +226,29 @@ export default function ChatIndex() {
                         </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2 rounded-full bg-white px-3 py-2">
-                        <span className="h-2 w-2 rounded-full bg-[#4D7958]" />
-                        <span className="text-xs font-medium text-[#34445B]">
-                            Online
-                        </span>
+                    <div className="flex shrink-0 items-center gap-2">
+                        {messages.length > 1 && (
+                            <button
+                                type="button"
+                                onClick={resetChat}
+                                disabled={isLoading}
+                                title="Mulai obrolan baru"
+                                className="flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/25 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                                    <path d="M3 3v5h5" />
+                                </svg>
+                                <span className="hidden sm:inline">Obrolan Baru</span>
+                            </button>
+                        )}
+
+                        <div className="flex items-center gap-2 rounded-full bg-white px-3 py-2">
+                            <span className="h-2 w-2 rounded-full bg-[#4D7958]" />
+                            <span className="text-xs font-medium text-[#34445B]">
+                                Online
+                            </span>
+                        </div>
                     </div>
                 </header>
 
@@ -232,11 +310,54 @@ export default function ChatIndex() {
                                         <p className="whitespace-pre-wrap break-words">
                                             {msg.text}
                                         </p>
+
+                                        {index > 0 && (
+                                            <div className="mt-3 flex justify-end border-t border-black/5 pt-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleCopy(msg.text, index)}
+                                                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-[#647895] transition hover:bg-[#F1F5FA] hover:text-[#2868D0]"
+                                                >
+                                                    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                                        {copiedIndex === index ? (
+                                                            <path d="M20 6 9 17l-5-5" />
+                                                        ) : (
+                                                            <>
+                                                                <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                                                                <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                                                            </>
+                                                        )}
+                                                    </svg>
+                                                    <span>{copiedIndex === index ? 'Tersalin' : 'Salin'}</span>
+                                                </button>
+                                            </div>
+                                        )}
                                     </div>
                                 </>
                             )}
                         </div>
                     ))}
+
+                    {/* Suggestion Chat Awal */}
+                    {messages.length === 1 && !isLoading && (
+                        <div className="mb-6">
+                            <p className="mb-3 text-xs font-semibold text-[#647895] sm:text-sm">
+                                Contoh pertanyaan yang bisa Anda tanyakan:
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                                {SUGGESTION_PROMPTS.map((prompt) => (
+                                    <button
+                                        key={prompt}
+                                        type="button"
+                                        onClick={() => submitMessage(prompt)}
+                                        className="rounded-full border border-[#C9DDFB] bg-white px-4 py-2 text-left text-xs font-medium text-[#2868D0] shadow-sm transition hover:border-[#397FEA] hover:bg-[#E3EFFF] sm:text-sm"
+                                    >
+                                        {prompt}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
 
                     {/* Indikator PepeBot Sedang Mengetik */}
                     {isLoading && (

@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     MIN_RETRIEVAL_THRESHOLD: float = 0.40
     TOP_K: int = 6
     SESSION_MAX_HISTORY: int = 6
+    SESSION_TTL_HOURS: int = 24
     # Kontak fallback: nilai di bawah adalah default lama (tetap dipakai bila env
     # tidak diisi), tetapi bisa ditimpa lewat environment/.env tanpa ubah kode.
     DESA_PETUGAS_WA: str = "081234567890"
