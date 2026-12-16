@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 import logging
 import time
 from fastapi import APIRouter, Depends, HTTPException
@@ -14,6 +15,7 @@ router = APIRouter(tags=["chat"])
 
 VALID_CHANNELS = ("WA", "Web")
 MAX_HISTORY = settings.SESSION_MAX_HISTORY
+SESSION_TTL_HOURS = settings.SESSION_TTL_HOURS
 
 
 class ChatTurn(BaseModel):
@@ -53,11 +55,19 @@ def _normalize_channel(channel: str) -> str:
     )
 
 
+def _history_cutoff() -> datetime:
+    return datetime.now(timezone.utc) - timedelta(hours=SESSION_TTL_HOURS)
+
+
 def _load_history_from_db(session_id: str, db: Session) -> list[dict[str, str]]:
-    """Memuat N pesan terakhir dari database berdasarkan session_id."""
+    """Memuat N pesan terakhir dalam rentang TTL (default 24 jam) berdasarkan session_id."""
+    cutoff = _history_cutoff()
     rows = (
         db.query(ChatHistory)
-        .filter(ChatHistory.session_id == session_id)
+        .filter(
+            ChatHistory.session_id == session_id,
+            ChatHistory.created_at >= cutoff,
+        )
         .order_by(ChatHistory.created_at.desc())
         .limit(MAX_HISTORY)
         .all()
@@ -70,7 +80,11 @@ def _load_history_from_db(session_id: str, db: Session) -> list[dict[str, str]]:
 def _save_history_pair(
     session_id: str, user_text: str, bot_text: str, db: Session
 ) -> None:
-    """Menyimpan pasangan pesan warga dan bot dalam satu transaksi database."""
+    """Menyimpan pasangan pesan warga dan bot, sekaligus membersihkan riwayat kedaluwarsa."""
+    cutoff = _history_cutoff()
+    db.query(ChatHistory).filter(ChatHistory.created_at < cutoff).delete(
+        synchronize_session=False
+    )
     db.add_all(
         [
             ChatHistory(session_id=session_id, role="warga", text=user_text),
@@ -126,8 +140,8 @@ def chat(payload: ChatRequest, db: Session = Depends(get_db)):
     result = search(search_query, db, top_k=payload.top_k)
     t_search = time.perf_counter() - t_search_start
 
-    # 4. Ambil katalog layanan untuk diberikan ke LLM
-    catalog = get_service_catalog(db) if result.needs_clarification else None
+    # 4. Ambil katalog layanan untuk diberikan ke LLM (agar semua varian selalu diketahui)
+    catalog = get_service_catalog(db) if not result.fallback else None
 
     # 5. Komposisi: kosongkan chunks HANYA jika hard fallback
     chunks = [] if result.fallback else result.chunks

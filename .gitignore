@@ -22,3 +22,5 @@
 #root
 .env
 .vscode/
+
+/docs/

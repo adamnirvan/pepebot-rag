@@ -72,6 +72,22 @@ class SearchResult:
     keyword_matched: bool = False
 
 
+CATALOG_TRIGGERS = (
+    "apa saja",
+    "layanan apa",
+    "bisa ditanyakan",
+    "bisa saya tanyakan",
+    "daftar layanan",
+    "daftar sop",
+    "menu layanan",
+)
+
+
+def _is_catalog_query(query: str) -> bool:
+    q_lower = query.lower()
+    return any(t in q_lower for t in CATALOG_TRIGGERS)
+
+
 def _detect_sop_keywords(query: str) -> list[str]:
     """Mendeteksi kata kunci SOP dalam pertanyaan warga, mengembalikan
     daftar sop_name yang cocok."""
@@ -181,8 +197,18 @@ def search(
     # 7. Tentukan level fallback berdasarkan dua ambang batas
     best = max(c.similarity for c in chunks)
     has_keyword = bool(matched_sops)
+    is_catalog = _is_catalog_query(query)
 
-    if best >= SIMILARITY_THRESHOLD:
+    if is_catalog:
+        return SearchResult(
+            query=query,
+            chunks=chunks,
+            fallback=False,
+            needs_clarification=True,
+            best_similarity=best,
+            keyword_matched=has_keyword,
+        )
+    elif best >= SIMILARITY_THRESHOLD:
         # Cocok kuat: langsung jawab
         return SearchResult(
             query=query,

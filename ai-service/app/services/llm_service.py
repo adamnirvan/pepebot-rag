@@ -32,7 +32,9 @@ ATURAN WAJIB:
 
 6. RIWAYAT PERCAKAPAN: Jika ada RIWAYAT PERCAKAPAN, gunakan untuk memahami konteks lanjutan. Misalnya jika sebelumnya Anda bertanya pilihan varian dan warga menjawab singkat ("Pecah KK", "nomor 2", "yang hilang"), cocokkan jawaban warga dengan pilihan yang sudah Anda berikan sebelumnya, lalu jawab sesuai SOP.
 
-7. FALLBACK TERAKHIR: HANYA jika topik pertanyaan warga BENAR-BENAR TIDAK ADA di KONTEKS SOP maupun KATALOG LAYANAN (misalnya urus SIM, paspor, perpanjang STNK, atau topik di luar administrasi desa), Anda WAJIB membalas dengan kalimat persis: TIDAK_ADA_DI_SOP (tanpa spasi atau tambahan teks lain).
+7. PERTANYAAN DAFTAR LAYANAN: Jika warga bertanya layanan apa saja yang tersedia atau bisa ditanyakan (misalnya "Apa saja layanan yang bisa saya tanyakan di sini?"), rangkumkan jenis-jenis layanan yang ada di KATALOG LAYANAN DESA PEPE secara rapi dan terkelompok agar warga mudah memilih.
+
+8. FALLBACK TERAKHIR: HANYA jika topik pertanyaan warga BENAR-BENAR TIDAK ADA di KONTEKS SOP maupun KATALOG LAYANAN (misalnya urus SIM, paspor, perpanjang STNK, atau topik di luar administrasi desa), Anda WAJIB membalas dengan kalimat persis: TIDAK_ADA_DI_SOP (tanpa spasi atau tambahan teks lain).
 """
 
 
