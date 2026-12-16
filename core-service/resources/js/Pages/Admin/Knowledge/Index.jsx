@@ -2,32 +2,72 @@ import React, { useMemo, useState } from 'react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 
+function formatDateId(dateValue) {
+    if (!dateValue) return '-';
+    return new Date(dateValue).toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+    });
+}
+
 export default function KnowledgeIndex({ groupedDocuments }) {
     const { props } = usePage();
     const [search, setSearch] = useState('');
+    const [expandedGroups, setExpandedGroups] = useState({});
     const [deleteTarget, setDeleteTarget] = useState(null);
     const [deleting, setDeleting] = useState(false);
 
-    const documents = useMemo(() => {
+    const groups = useMemo(() => {
         if (!groupedDocuments) return [];
 
-        return Object.entries(groupedDocuments).flatMap(
-            ([sopName, variants]) =>
-                variants.map((doc) => ({
-                    ...doc,
-                    sopName,
-                })),
-        );
+        return Object.entries(groupedDocuments).map(([sopName, variants]) => ({
+            sopName,
+            latestUpdatedAt: variants[0]?.updated_at || null,
+            variants: variants.map((doc) => ({
+                ...doc,
+                sopName,
+            })),
+        }));
     }, [groupedDocuments]);
 
-    const filteredDocuments = documents.filter((doc) => {
-        const keyword = search.toLowerCase();
+    const filteredGroups = useMemo(() => {
+        const keyword = search.trim().toLowerCase();
+        if (!keyword) return groups;
 
-        return (
-            doc.sopName.toLowerCase().includes(keyword) ||
-            (doc.varian || '').toLowerCase().includes(keyword)
-        );
-    });
+        return groups
+            .map((group) => {
+                const sopMatch = group.sopName.toLowerCase().includes(keyword);
+                if (sopMatch) return group;
+
+                const matchingVariants = group.variants.filter((doc) =>
+                    (doc.varian || '').toLowerCase().includes(keyword),
+                );
+                if (matchingVariants.length === 0) return null;
+
+                return {
+                    ...group,
+                    variants: matchingVariants,
+                };
+            })
+            .filter(Boolean);
+    }, [groups, search]);
+
+    const totalVariants = useMemo(
+        () =>
+            filteredGroups.reduce(
+                (sum, group) => sum + group.variants.length,
+                0,
+            ),
+        [filteredGroups],
+    );
+
+    const toggleGroup = (sopName) => {
+        setExpandedGroups((prev) => ({
+            ...prev,
+            [sopName]: !prev[sopName],
+        }));
+    };
 
     const handleDelete = () => {
         if (!deleteTarget) return;
@@ -40,6 +80,8 @@ export default function KnowledgeIndex({ groupedDocuments }) {
             onFinish: () => setDeleting(false),
         });
     };
+
+    const isSearching = search.trim().length > 0;
 
     return (
         <AdminLayout>
@@ -99,13 +141,13 @@ export default function KnowledgeIndex({ groupedDocuments }) {
                             type="text"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Cari nama dokumen..."
+                            placeholder="Cari nama dokumen atau varian..."
                             className="w-full border-0 bg-transparent p-0 text-sm text-[#1B2434] placeholder:text-[#A0A8B8] focus:ring-0"
                         />
                     </div>
                 </div>
 
-                {/* Document Table */}
+                {/* Document Groups */}
                 <div className="overflow-hidden rounded-2xl border border-[#D8DBE2] bg-white">
                     <div className="flex flex-col justify-between gap-2 px-5 py-5 sm:flex-row sm:items-center sm:px-6">
                         <h2 className="text-base font-bold text-[#1B2434]">
@@ -113,95 +155,174 @@ export default function KnowledgeIndex({ groupedDocuments }) {
                         </h2>
 
                         <p className="text-xs text-[#64708A]">
-                            {filteredDocuments.length} dokumen
+                            {filteredGroups.length} layanan • {totalVariants}{' '}
+                            varian
                         </p>
                     </div>
 
                     {/* Table Header */}
                     <div className="hidden grid-cols-[minmax(0,1fr)_160px_190px] bg-[#F4F7FB] px-6 py-4 text-xs font-medium text-[#64708A] md:grid">
-                        <span>Nama Dokumen</span>
+                        <span>Nama Layanan / Varian</span>
                         <span>Tanggal</span>
-                        <span>Aksi</span>
+                        <span>Aksi / Detail</span>
                     </div>
 
-                    {/* Table Content */}
-                    {filteredDocuments.length > 0 ? (
+                    {/* Grouped Accordion Content */}
+                    {filteredGroups.length > 0 ? (
                         <div>
-                            {filteredDocuments.map((doc) => (
-                                <div
-                                    key={doc.id}
-                                    className="grid grid-cols-1 gap-4 border-t border-[#E5E9F0] px-5 py-5 transition hover:bg-[#FAFBFE] md:grid-cols-[minmax(0,1fr)_160px_190px] md:items-center md:px-6"
-                                >
-                                    {/* Document Name */}
-                                    <div className="flex min-w-0 items-center gap-3">
-                                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EAF0FF] text-[#2750B4]">
-                                            <svg
-                                                width="21"
-                                                height="21"
-                                                viewBox="0 0 24 24"
-                                                fill="none"
-                                                stroke="currentColor"
-                                                strokeWidth="1.8"
-                                                strokeLinecap="round"
-                                                strokeLinejoin="round"
-                                            >
-                                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                                                <path d="M14 2v6h6M8 13h8M8 17h8" />
-                                            </svg>
-                                        </div>
+                            {filteredGroups.map((group) => {
+                                const isOpen =
+                                    isSearching ||
+                                    !!expandedGroups[group.sopName];
 
-                                        <div className="min-w-0">
-                                            <h3 className="truncate text-sm font-semibold text-[#1B2434]">
-                                                {doc.sopName}
-                                            </h3>
-
-                                            <p className="mt-1 text-xs text-[#64708A]">
-                                                {doc.varian} • Versi {doc.version}
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    {/* Updated Date */}
-                                    <div>
-                                        <p className="text-sm text-[#1B2434]">
-                                            {doc.updated_at
-                                                ? new Date(
-                                                      doc.updated_at,
-                                                  ).toLocaleDateString(
-                                                      'id-ID',
-                                                      {
-                                                          day: 'numeric',
-                                                          month: 'short',
-                                                          year: 'numeric',
-                                                      },
-                                                  )
-                                                : '-'}
-                                        </p>
-
-                                        <p className="mt-1 text-xs text-[#64708A]">
-                                            Terakhir diperbarui
-                                        </p>
-                                    </div>
-
-                                    {/* Actions */}
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <Link
-                                            href={route('knowledge.show', doc.id)}
-                                            className="rounded-xl border border-[#D8DBE2] px-4 py-2.5 text-sm font-semibold text-[#1B2434] transition hover:bg-[#F4F7FB]"
-                                        >
-                                            Lihat
-                                        </Link>
-
+                                return (
+                                    <div
+                                        key={group.sopName}
+                                        className="border-t border-[#E5E9F0]"
+                                    >
+                                        {/* Group Header Row */}
                                         <button
                                             type="button"
-                                            onClick={() => setDeleteTarget(doc)}
-                                            className="rounded-xl border border-[#F0C5C0] px-4 py-2.5 text-sm font-semibold text-[#B9443A] transition hover:bg-[#FFF4F2]"
+                                            onClick={() =>
+                                                toggleGroup(group.sopName)
+                                            }
+                                            className="grid w-full grid-cols-1 gap-4 px-5 py-4 text-left transition hover:bg-[#FAFBFE] md:grid-cols-[minmax(0,1fr)_160px_190px] md:items-center md:px-6"
                                         >
-                                            Hapus
+                                            <div className="flex min-w-0 items-center gap-3">
+                                                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EAF0FF] text-[#2750B4]">
+                                                    <svg
+                                                        width="21"
+                                                        height="21"
+                                                        viewBox="0 0 24 24"
+                                                        fill="none"
+                                                        stroke="currentColor"
+                                                        strokeWidth="1.8"
+                                                        strokeLinecap="round"
+                                                        strokeLinejoin="round"
+                                                    >
+                                                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                                        <path d="M14 2v6h6M8 13h8M8 17h8" />
+                                                    </svg>
+                                                </div>
+
+                                                <div className="min-w-0">
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <h3 className="truncate text-sm font-semibold text-[#1B2434]">
+                                                            {group.sopName}
+                                                        </h3>
+                                                        <span className="rounded-full bg-[#EEF3FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#2750B4]">
+                                                            {
+                                                                group.variants
+                                                                    .length
+                                                            }{' '}
+                                                            varian
+                                                        </span>
+                                                    </div>
+                                                    <p className="mt-1 text-xs text-[#64708A]">
+                                                        Klik untuk{' '}
+                                                        {isOpen
+                                                            ? 'tutup'
+                                                            : 'lihat'}{' '}
+                                                        daftar varian
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            <div>
+                                                <p className="text-sm text-[#1B2434]">
+                                                    {formatDateId(
+                                                        group.latestUpdatedAt,
+                                                    )}
+                                                </p>
+                                                <p className="mt-1 text-xs text-[#64708A]">
+                                                    Terakhir diperbarui
+                                                </p>
+                                            </div>
+
+                                            <div className="flex items-center justify-between md:justify-start">
+                                                <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8DBE2] bg-white px-3.5 py-2 text-xs font-semibold text-[#1B2434]">
+                                                    <span>
+                                                        {isOpen
+                                                            ? 'Tutup'
+                                                            : 'Buka Varian'}
+                                                    </span>
+                                                    <svg
+                                                        width="16"
+                                                        height="16"
+                                                        viewBox="0 0 24 24"
+                                                        fill="none"
+                                                        stroke="currentColor"
+                                                        strokeWidth="2"
+                                                        strokeLinecap="round"
+                                                        strokeLinejoin="round"
+                                                        className={`transition-transform ${
+                                                            isOpen
+                                                                ? 'rotate-180'
+                                                                : ''
+                                                        }`}
+                                                    >
+                                                        <path d="m6 9 6 6 6-6" />
+                                                    </svg>
+                                                </span>
+                                            </div>
                                         </button>
+
+                                        {/* Expanded Variants List */}
+                                        {isOpen && (
+                                            <div className="border-t border-[#EEF1F6] bg-[#F9FBFE]">
+                                                {group.variants.map((doc) => (
+                                                    <div
+                                                        key={doc.id}
+                                                        className="grid grid-cols-1 gap-3 border-t border-[#EEF1F6] px-5 py-4 first:border-t-0 md:grid-cols-[minmax(0,1fr)_160px_190px] md:items-center md:px-6 md:pl-20"
+                                                    >
+                                                        <div className="min-w-0">
+                                                            <p className="text-sm font-medium text-[#1B2434]">
+                                                                {doc.varian}
+                                                            </p>
+                                                            <p className="mt-0.5 text-xs text-[#64708A]">
+                                                                Versi{' '}
+                                                                {doc.version}
+                                                            </p>
+                                                        </div>
+
+                                                        <div>
+                                                            <p className="text-xs text-[#64708A]">
+                                                                {formatDateId(
+                                                                    doc.updated_at,
+                                                                )}
+                                                            </p>
+                                                        </div>
+
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <Link
+                                                                href={route(
+                                                                    'knowledge.show',
+                                                                    doc.id,
+                                                                )}
+                                                                className="rounded-xl border border-[#D8DBE2] bg-white px-4 py-2 text-xs font-semibold text-[#1B2434] transition hover:bg-[#F4F7FB]"
+                                                            >
+                                                                Lihat
+                                                            </Link>
+
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    setDeleteTarget(
+                                                                        doc,
+                                                                    )
+                                                                }
+                                                                className="rounded-xl border border-[#F0C5C0] bg-white px-4 py-2 text-xs font-semibold text-[#B9443A] transition hover:bg-[#FFF4F2]"
+                                                            >
+                                                                Hapus
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
                                     </div>
-                                </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     ) : (
                         <div className="px-6 py-14 text-center">
@@ -221,7 +342,6 @@ export default function KnowledgeIndex({ groupedDocuments }) {
                 </div>
             </div>
 
-            
             {/* Modal Konfirmasi Hapus */}
             {deleteTarget && (
                 <div
@@ -298,7 +418,6 @@ export default function KnowledgeIndex({ groupedDocuments }) {
                     </div>
                 </div>
             )}
-
         </AdminLayout>
     );
 }
